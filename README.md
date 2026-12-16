@@ -3,28 +3,15 @@
 App web học ở nhà cho bé, web-first trên GitHub Pages:
 https://lenhan54.github.io/hoc-vui-o-nha/
 
-Prototype một buổi học 15 phút, 5 trạm:
+Mọi bài học, hình và giọng tiếng Anh lấy từ app mã nguồn mở
+GCompris và Buzzphonics; xem SOURCES.md để biết nguồn và giấy phép
+từng phần. Phần của nhà mình chỉ là vỏ web, xếp buổi học, chữ hướng
+dẫn tiếng Việt cho bố mẹ, nút Con đọc và đo kết quả. Không tự tạo
+bài học, câu, truyện hay giọng.
 
-1. Ôn màu sắc (nghe tiếng Anh, chạm đáp án)
-2. Đếm số và hình học
-3. Phonics âm S
-4. Đọc truyện ngắn, chạm từng từ để nghe
-5. Nói theo câu mẫu
+Buổi học gồm: GCompris Colors Level 1, Enumerate Level 1,
+Buzzphonics Phase Two (s-a-t-p-i-n), GCompris Click on Letter
+Level 1, đọc từ trong kho words của GCompris.
 
-Hướng dẫn bằng tiếng Việt, nội dung đích tiếng Anh. Giọng đọc dùng
-Web Speech API của trình duyệt. Tiến độ chỉ lưu trên máy học
-(localStorage), không tài khoản, không gửi dữ liệu đi đâu.
-Chạy ngoại tuyến sau lần mở đầu nhờ service worker.
-
-Kiểu hoạt động tham khảo kho bài của các app mã nguồn mở đông
-người dùng (GCompris, YaraReads, Buzzphonics); nội dung và mã
-prototype viết riêng cho bé học ở nhà, không thương mại.
-
-## Nguồn tham khảo đã đối chiếu
-
-- Trạm màu: bộ dữ liệu Level 1 của hoạt động Colors trong
-  GCompris (`src/activities/colors/colors.js`): vịt vàng, đen,
-  xanh lá, đỏ, trắng, xanh dương, câu lệnh "Find the ... duck".
-- Phonics: thứ tự âm Phase 2 s-a-t-p-i-n như Buzzphonics.
-- Truyện ngắn viết riêng theo âm đã học, chạm từng từ để nghe,
-  nút "Con đọc" nhận giọng nói và ghi âm nghe lại trên máy.
+Tiến độ chỉ lưu trên máy học. Chấm đọc bằng nhận giọng nói chỉ là
+tham khảo phần trăm từ, chưa phải chấm từng âm.
