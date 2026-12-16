@@ -60,3 +60,5 @@ Phần của nhà mình chỉ là vỏ web, xếp buổi học, chữ hướng d
 - Truyện ngắn tự viết và câu nói mẫu tự viết của prototype trước: bỏ.
 - Giọng máy trình duyệt và giọng TTS tự tạo: bỏ, không dùng.
 - Bài đếm/hình tự chế trước đây: thay bằng Enumerate và Click on Letter gốc GCompris.
+
+- Clip GCompris .ogg được chuyển định dạng sang .m4a (AAC) để Safari/iPhone phát được; nội dung giọng giữ nguyên của GCompris, không tạo giọng mới.

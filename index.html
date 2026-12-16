@@ -59,7 +59,7 @@ let audioEl = null;
 function play(src){
   try{ if(audioEl) audioEl.pause(); audioEl = new Audio(src); audioEl.play().catch(()=>{}); }catch(e){}
 }
-const G = n => "audio/gcompris/" + n + ".ogg";
+const G = n => "audio/gcompris/" + n + ".m4a";
 const B = n => "audio/buzzphonics/" + n + ".m4a";
 let praiseFlip = false;
 function praise(){ praiseFlip = !praiseFlip; play(G(praiseFlip ? "misc-good" : "misc-great")); }
