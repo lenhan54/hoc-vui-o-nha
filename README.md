@@ -15,3 +15,7 @@ Level 1, đọc từ trong kho words của GCompris.
 
 Tiến độ chỉ lưu trên máy học. Chấm đọc bằng nhận giọng nói chỉ là
 tham khảo phần trăm từ, chưa phải chấm từng âm.
+
+- Trạm đọc từ chấm bằng Whisper (whisper-tiny.en quantized) chạy
+  trong trình duyệt qua Transformers.js; lần đầu tải khoảng 41 MB
+  rồi dùng cache. Nguồn/giấy phép xem SOURCES.md.

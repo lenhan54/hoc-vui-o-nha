@@ -62,3 +62,15 @@ Phần của nhà mình chỉ là vỏ web, xếp buổi học, chữ hướng d
 - Bài đếm/hình tự chế trước đây: thay bằng Enumerate và Click on Letter gốc GCompris.
 
 - Clip GCompris .ogg được chuyển định dạng sang .m4a (AAC) để Safari/iPhone phát được; nội dung giọng giữ nguyên của GCompris, không tạo giọng mới.
+
+## Chấm đọc (nhận giọng nói)
+
+- Whisper của OpenAI, giấy phép Apache-2.0; bản dùng trong app là
+  `Xenova/whisper-tiny.en` dạng quantized q8 (encoder khoảng 10,1 MB,
+  decoder khoảng 30,7 MB, tổng khoảng 41 MB tải lần đầu), chạy ngay
+  trong trình duyệt, giọng bé không gửi lên máy chủ nào.
+- Thư viện chạy model: Transformers.js của Hugging Face
+  (`@huggingface/transformers`, giấy phép Apache-2.0), nạp từ CDN
+  jsdelivr. Model được trình duyệt giữ cache sau lần tải đầu.
+- Điểm phần trăm là mức giống giữa từ máy nghe được và từ mẫu,
+  chỉ tham khảo, chưa phải chấm từng âm.

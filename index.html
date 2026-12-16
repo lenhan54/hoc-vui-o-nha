@@ -49,7 +49,7 @@
   <div class="meta"><span id="where">Sẵn sàng chưa?</span><span id="score">Sao: 0</span></div>
   <main class="card" id="card"></main>
   <footer>Nguồn bài và giấy phép: xem SOURCES.md trong kho mã. Tiến độ chỉ lưu trên máy này.<br>
-  Chấm đọc bằng nhận giọng nói chỉ là tham khảo phần trăm từ, chưa phải chấm từng âm.</footer>
+  Chấm đọc bằng Whisper chạy trên máy này, chỉ là tham khảo phần trăm giống từ, chưa phải chấm từng âm.</footer>
 </div>
 <script>
 "use strict";
@@ -200,6 +200,53 @@ function scoreReading(target, heard){
   return Math.round(hit / t.length * 100);
 }
 
+/* Chấm đọc: Whisper (OpenAI, Apache-2.0) bản whisper-tiny.en quantized,
+   chạy ngay trong trình duyệt bằng Transformers.js (Hugging Face, Apache-2.0).
+   Giọng bé không gửi đi đâu; model tải lần đầu rồi trình duyệt giữ cache. */
+let whisperPromise = null;
+function loadWhisper(onStatus){
+  if(whisperPromise) return whisperPromise;
+  whisperPromise = (async () => {
+    onStatus("Đang tải phần chấm đọc Whisper lần đầu (khoảng 41 MB), chờ một chút nhé...");
+    const { pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5");
+    const transcriber = await pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
+      dtype: "q8",
+      progress_callback: d => {
+        if(d && d.status === "progress" && d.file && typeof d.progress === "number"){
+          onStatus("Đang tải phần chấm đọc: " + d.file.split("/").pop() + " " + Math.round(d.progress) + "%");
+        }
+      }
+    });
+    onStatus("Phần chấm đọc đã sẵn sàng.");
+    return transcriber;
+  })();
+  whisperPromise.catch(() => { whisperPromise = null; });
+  return whisperPromise;
+}
+async function decodeTo16k(blob){
+  const buf = await blob.arrayBuffer();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  const audio = await ctx.decodeAudioData(buf);
+  const frames = Math.max(1, Math.ceil(audio.duration * 16000));
+  const offline = new OfflineAudioContext(1, frames, 16000);
+  const src = offline.createBufferSource();
+  src.buffer = audio; src.connect(offline.destination); src.start();
+  const rendered = await offline.startRendering();
+  try{ await ctx.close(); }catch(e){}
+  return rendered.getChannelData(0);
+}
+function wordSimilarity(a, b){
+  a = normWords(a).join(" "); b = normWords(b).join(" ");
+  if(!a || !b) return 0;
+  if(a === b) return 100;
+  const m = a.length, n = b.length, dp = Array.from({length:m+1}, (_,i)=>[i, ...Array(n).fill(0)]);
+  for(let j=0;j<=n;j++) dp[0][j]=j;
+  for(let i=1;i<=m;i++) for(let j=1;j<=n;j++)
+    dp[i][j] = Math.min(dp[i-1][j]+1, dp[i][j-1]+1, dp[i-1][j-1] + (a[i-1]===b[j-1]?0:1));
+  return Math.round((1 - dp[m][n] / Math.max(m,n)) * 100);
+}
+
 function readRound(i){
   if(i >= readWords.length) return finish();
   const word = readWords[i];
@@ -207,54 +254,73 @@ function readRound(i){
   card.innerHTML = `
     <div class="station">Trạm 5 · Đọc từ của GCompris</div>
     <p class="prompt">${word}</p>
-    <p class="hint">Nghe giọng mẫu của GCompris, rồi bấm Con đọc và đọc to từ này.</p>
+    <p class="hint">Nghe giọng mẫu của GCompris, rồi bấm Con đọc, đọc to từ này, xong bấm Dừng. Máy chấm ngay trên máy này, không gửi giọng đi đâu.</p>
     <div class="feedback" id="fb"></div><div id="heard"></div>
     <div class="row">
       <button class="btn secondary" id="listen">Nghe mẫu</button>
       <button class="btn" id="readaloud">Con đọc</button>
-      <button class="btn secondary" id="said">Bố mẹ xác nhận đã đọc</button>
-    </div>`;
+      <button class="btn secondary" id="said">Dự phòng: bố mẹ xác nhận đã đọc</button>
+    </div>
+    <div class="row" id="nextrow"></div>`;
   play(G("words-" + word));
+  const fb = $("#fb"), heardBox = $("#heard"), btn = $("#readaloud");
+  loadWhisper(msg => { if(btn.textContent === "Con đọc") fb.textContent = msg; })
+    .catch(e => { fb.textContent = "Chưa tải được phần chấm đọc Whisper (" + (e && e.message ? e.message : e) + "). Kiểm tra mạng rồi tải lại trang, hoặc dùng nút dự phòng của bố mẹ."; });
   $("#listen").onclick = () => play(G("words-" + word));
-  $("#said").onclick = () => { stars++; doneRounds++; save(); praise(); setTimeout(()=>readRound(i+1), 1000); };
-  $("#readaloud").onclick = async () => {
-    const fb = $("#fb"), heardBox = $("#heard");
-    fb.textContent = "Con đọc to nhé, máy đang nghe...";
+  let passed = false;
+  const pass = () => {
+    if(passed) return; passed = true;
+    stars++; doneRounds++; save(); updateMeta("Trạm 5 · Đọc từ GCompris"); praise();
+    $("#nextrow").innerHTML = `<button class="btn" id="nextword">${i+1 >= readWords.length ? "Hoàn thành" : "Từ tiếp theo"}</button>`;
+    $("#nextword").onclick = () => readRound(i+1);
+  };
+  $("#said").onclick = pass;
+  let recorder = null, chunks = [], stream = null, autoStop = null;
+  btn.onclick = async () => {
+    if(recorder && recorder.state === "recording"){ recorder.stop(); return; }
     heardBox.innerHTML = "";
-    let recorder = null, chunks = [], stream = null;
     try{
       stream = await navigator.mediaDevices.getUserMedia({audio:true});
-      recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = e => chunks.push(e.data);
-      recorder.onstop = () => {
-        stream.getTracks().forEach(t => t.stop());
-        const url = URL.createObjectURL(new Blob(chunks, {type: recorder.mimeType || "audio/webm"}));
-        heardBox.innerHTML += `<div>Nghe lại giọng của con:</div><audio controls src="${url}"></audio>`;
-      };
-      recorder.start();
-    }catch(e){}
-    const stopRec = () => { try{ if(recorder && recorder.state !== "inactive") recorder.stop(); }catch(e){} };
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if(!SR){
-      fb.textContent = "Máy này chưa chấm tự động được. Con đọc xong bấm Dừng ghi để nghe lại.";
-      const btn = $("#readaloud"); btn.textContent = "Dừng ghi";
-      btn.onclick = () => { stopRec(); fb.textContent = "Nghe lại giọng con rồi so với giọng mẫu nhé."; };
+    }catch(e){
+      fb.textContent = "Chưa mở được micro: " + (e && e.name ? e.name : e) + ". Bố mẹ kiểm tra quyền micro cho trang này trong cài đặt trình duyệt nhé.";
       return;
     }
-    const rec = new SR();
-    rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 3;
-    let finished = false;
-    rec.onresult = ev => {
-      finished = true; stopRec();
-      const heard = ev.results[0][0].transcript;
-      const score = scoreReading(word, heard);
-      heardBox.innerHTML = `<div>Máy nghe được: <b>“${heard}”</b> · đúng khoảng <b>${score}%</b> (tham khảo).</div>` + heardBox.innerHTML;
-      fb.textContent = score >= 70 ? "Đọc tốt lắm!" : "Nghe mẫu rồi đọc lại một lần nữa nhé.";
-      if(score >= 70) praise();
+    const mime = ["audio/mp4","audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus"]
+      .find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+    try{
+      recorder = mime ? new MediaRecorder(stream, {mimeType:mime}) : new MediaRecorder(stream);
+    }catch(e){
+      stream.getTracks().forEach(t => t.stop());
+      fb.textContent = "Trình duyệt này chưa ghi âm được: " + (e && e.message ? e.message : e) + ". Dùng nút dự phòng của bố mẹ nhé.";
+      return;
+    }
+    chunks = [];
+    recorder.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = async () => {
+      clearTimeout(autoStop);
+      stream.getTracks().forEach(t => t.stop());
+      btn.textContent = "Con đọc"; btn.disabled = true;
+      const blob = new Blob(chunks, {type: recorder.mimeType || mime || "audio/mp4"});
+      const url = URL.createObjectURL(blob);
+      heardBox.innerHTML = `<div>Nghe lại giọng của con:</div><audio controls src="${url}"></audio>`;
+      fb.textContent = "Máy đang nghe lại và chấm...";
+      try{
+        const transcriber = await loadWhisper(msg => { fb.textContent = msg; });
+        const pcm = await decodeTo16k(blob);
+        const out = await transcriber(pcm);
+        const heard = (out && out.text ? out.text : "").trim();
+        const score = wordSimilarity(word, heard);
+        heardBox.innerHTML += `<div class="heard">Từ mẫu: <b>${word}</b><br>Máy nghe được: <b>“${heard || "(không rõ)"}”</b><br>Giống khoảng <b>${score}%</b> (tham khảo, chưa phải chấm từng âm).</div>`;
+        if(score >= 70){ fb.textContent = "Đọc tốt lắm!"; pass(); }
+        else fb.textContent = "Chưa giống lắm. Nghe mẫu rồi bấm Con đọc lại nhé, không trừ sao đâu.";
+      }catch(e){
+        fb.textContent = "Chấm đọc bị lỗi: " + (e && e.message ? e.message : e) + ". Kiểm tra mạng rồi thử lại, hoặc dùng nút dự phòng của bố mẹ.";
+      }finally{ btn.disabled = false; }
     };
-    rec.onerror = () => { if(!finished){ stopRec(); fb.textContent = "Máy chưa nghe rõ. Thử lại hoặc bố mẹ xác nhận."; } };
-    rec.onend = () => { if(!finished) stopRec(); };
-    try{ rec.start(); }catch(e){ stopRec(); fb.textContent = "Chưa mở được micro. Kiểm tra quyền micro nhé."; }
+    recorder.start();
+    btn.textContent = "Dừng";
+    fb.textContent = "Con đọc to nhé, máy đang ghi... Đọc xong bấm Dừng.";
+    autoStop = setTimeout(() => { if(recorder && recorder.state === "recording") recorder.stop(); }, 6000);
   };
 }
 
