@@ -40,7 +40,7 @@
   .story button:active{background:#ffe9a8}
   .scene{font-size:84px;line-height:1.15;margin:6px 0}
   .stars{font-size:40px;letter-spacing:6px;color:#ffb703}
-  .summary{text-align:left;font-size:17px;line-height:1.65;background:#fffaf0;border-radius:16px;padding:14px 18px;margin-top:14px}
+  audio{width:100%;margin-top:12px}.heard{background:#eef6ff;border-radius:14px;padding:10px 14px;margin-top:12px;font-size:17px;line-height:1.5}.summary{text-align:left;font-size:17px;line-height:1.65;background:#fffaf0;border-radius:16px;padding:14px 18px;margin-top:14px}
   .count{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;font-size:52px;margin:8px 0}
   footer{color:#789;font-size:13px;text-align:center;margin-top:18px;line-height:1.6}
 </style>
@@ -61,7 +61,7 @@
   <main class="card" id="card"></main>
 
   <footer>Tiến độ chỉ lưu trên máy này. Không tài khoản, không gửi dữ liệu đi đâu.<br>
-  Kiểu hoạt động tham khảo kho bài GCompris, YaraReads và Buzzphonics; nội dung prototype viết riêng cho bé học ở nhà.</footer>
+  Trạm màu lấy đúng bộ dữ liệu Level 1 của hoạt động Colors trong GCompris (vịt vàng, đen, xanh lá, đỏ, trắng, xanh dương). Thứ tự âm phonics theo Phase 2: s-a-t-p-i-n như Buzzphonics. Truyện ngắn viết riêng theo âm đã học.</footer>
 </div>
 
 <script>
@@ -98,13 +98,15 @@ const shape = (kind,color) => {
 
 /* Mỗi trạm: các vòng hỏi. answer = chỉ số đáp án đúng. */
 const stations = [
-  { name:"Trạm 1 · Ôn màu sắc", minutes:"3 phút", rounds:[
-    { prompt:"Find the red duck.", vi:"Nghe rồi chạm vào con vịt màu đỏ nhé.", choices:[
-      {html:duck("#e63946"),label:"red"},{html:duck("#ffd23f"),label:"yellow"},{html:duck("#3a86ff"),label:"blue"}], answer:0 },
-    { prompt:"Find the blue duck.", vi:"Lần này là vịt màu xanh dương.", choices:[
-      {html:duck("#2a9d5c"),label:"green"},{html:duck("#3a86ff"),label:"blue"},{html:duck("#e63946"),label:"red"}], answer:1 },
-    { prompt:"Find the yellow duck.", vi:"Vịt màu vàng ở đâu nhỉ?", choices:[
-      {html:duck("#ffd23f"),label:"yellow"},{html:duck("#2a9d5c"),label:"green"},{html:duck("#3a86ff"),label:"blue"}], answer:0 },
+  { name:"Trạm 1 · Màu sắc GCompris", minutes:"3 phút", rounds:[
+    { prompt:"Find the yellow duck.", vi:"Nghe rồi chạm vào con vịt màu vàng nhé.", choices:[
+      {html:duck("#ffd23f"),label:"yellow"},{html:duck("#333333"),label:"black"},{html:duck("#2a9d5c"),label:"green"}], answer:0 },
+    { prompt:"Find the red duck.", vi:"Lần này là vịt màu đỏ.", choices:[
+      {html:duck("#ffffff"),label:"white"},{html:duck("#e63946"),label:"red"},{html:duck("#3a86ff"),label:"blue"}], answer:1 },
+    { prompt:"Find the blue duck.", vi:"Vịt màu xanh dương ở đâu nhỉ?", choices:[
+      {html:duck("#2a9d5c"),label:"green"},{html:duck("#333333"),label:"black"},{html:duck("#3a86ff"),label:"blue"}], answer:2 },
+    { prompt:"Find the white duck.", vi:"Tìm vịt màu trắng nào.", choices:[
+      {html:duck("#ffffff"),label:"white"},{html:duck("#ffd23f"),label:"yellow"},{html:duck("#e63946"),label:"red"}], answer:0 },
   ]},
   { name:"Trạm 2 · Đếm và hình", minutes:"5 phút", rounds:[
     { prompt:"How many apples?", vi:"Đếm số quả táo rồi chạm vào số đúng.", scene:"🍎🍎🍎", choices:[
@@ -200,6 +202,60 @@ function next(){
   showStory(0);
 }
 
+
+/* Đọc to: nhận giọng nói nếu trình duyệt hỗ trợ, đồng thời ghi âm để bé nghe lại giọng mình. */
+function normWords(t){ return t.toLowerCase().replace(/[^a-z ]/g," ").split(/\s+/).filter(Boolean); }
+function scoreReading(target, heard){
+  const t = normWords(target), h = normWords(heard);
+  if(!t.length) return 0;
+  let hit = 0; const pool = [...h];
+  t.forEach(w => { const i = pool.indexOf(w); if(i >= 0){ hit++; pool.splice(i,1); } });
+  return Math.round(hit / t.length * 100);
+}
+function attachReadAloud(target){
+  const btn = $("#readaloud"), fb = $("#fb"), heardBox = $("#heard");
+  if(!btn) return;
+  btn.onclick = async () => {
+    fb.textContent = "Con đọc to nhé, máy đang nghe...";
+    heardBox.innerHTML = "";
+    // Ghi âm để nghe lại (không gửi đi đâu, chỉ phát lại trên máy này)
+    let recorder = null, chunks = [], stream = null;
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = e => chunks.push(e.data);
+      recorder.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const url = URL.createObjectURL(new Blob(chunks, {type: recorder.mimeType || "audio/webm"}));
+        heardBox.innerHTML += `<div>Nghe lại giọng của con:</div><audio controls src="${url}"></audio>`;
+      };
+      recorder.start();
+    }catch(e){ /* không có quyền mic: vẫn thử nhận giọng / bố mẹ xác nhận */ }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const stopRec = () => { try{ if(recorder && recorder.state !== "inactive") recorder.stop(); }catch(e){} };
+    if(!SR){
+      fb.textContent = "Máy này chưa chấm tự động được. Con đọc xong bấm Dừng ghi để nghe lại giọng mình.";
+      btn.textContent = "Dừng ghi";
+      btn.onclick = () => { stopRec(); fb.textContent = "Nghe lại giọng con rồi so với giọng mẫu nhé."; btn.textContent = "Con đọc lại"; attachReadAloud(target); };
+      return;
+    }
+    const rec = new SR();
+    rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 3;
+    let finished = false;
+    rec.onresult = ev => {
+      finished = true; stopRec();
+      const heard = ev.results[0][0].transcript;
+      const score = scoreReading(target, heard);
+      heardBox.innerHTML = `<div>Máy nghe được: <b>“${heard}”</b></div><div>Đúng khoảng <b>${score}%</b> số từ.</div>` + heardBox.innerHTML;
+      fb.textContent = score >= 70 ? "Đọc tốt lắm! Gần đúng hết rồi." : score >= 40 ? "Khá rồi, nghe mẫu rồi đọc lại một lần nữa nhé." : "Chưa rõ, nghe mẫu rồi đọc chậm lại nhé.";
+      sayVI(fb.textContent);
+    };
+    rec.onerror = () => { if(!finished){ stopRec(); fb.textContent = "Máy chưa nghe rõ. Bấm Con đọc để thử lại, hoặc bố mẹ bấm xác nhận."; } };
+    rec.onend = () => { if(!finished) stopRec(); };
+    try{ rec.start(); }catch(e){ stopRec(); fb.textContent = "Chưa mở được micro. Kiểm tra quyền micro của trình duyệt nhé."; }
+  };
+}
+
 function showStory(page){
   const p = storyPages[page];
   updateMeta("Trạm 4 · Đọc truyện · 2 phút");
@@ -210,8 +266,10 @@ function showStory(page){
     <p class="story">${p.words.map(w=>`<button data-w="${w.replace('.','')}">${w}</button>`).join(" ")}</p>
     <div class="row">
       <button class="btn secondary" id="readall">Nghe cả câu</button>
+      <button class="btn" id="readaloud">Con đọc</button>
       <button class="btn" id="nextpage">${page < storyPages.length-1 ? "Trang tiếp" : "Trạm cuối"}</button>
-    </div>`;
+    </div><div class="feedback" id="fb"></div><div id="heard"></div>`;
+  attachReadAloud(p.words.join(" "));
   card.querySelectorAll(".story button").forEach(b => b.onclick = () => sayEN(b.dataset.w));
   $("#readall").onclick = () => sayEN(p.words.join(" "));
   $("#nextpage").onclick = () => {
@@ -228,12 +286,14 @@ function showSpeak(i){
     <div class="scene">🎤</div>
     <p class="prompt">${line}</p>
     <p class="hint">Nghe mẫu rồi con nói theo thật to nhé.</p>
-    <div class="feedback" id="fb"></div>
+    <div class="feedback" id="fb"></div><div id="heard"></div>
     <div class="row">
       <button class="btn secondary" id="listen">Nghe mẫu</button>
-      <button class="btn" id="said">Con đã nói xong</button>
+      <button class="btn" id="readaloud">Con đọc</button>
+      <button class="btn secondary" id="said">Bố mẹ xác nhận đã nói</button>
     </div>`;
   sayEN(line);
+  attachReadAloud(line);
   $("#listen").onclick = () => sayEN(line);
   $("#said").onclick = () => {
     doneRounds++; stars++; save();

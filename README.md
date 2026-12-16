@@ -19,3 +19,12 @@ Chạy ngoại tuyến sau lần mở đầu nhờ service worker.
 Kiểu hoạt động tham khảo kho bài của các app mã nguồn mở đông
 người dùng (GCompris, YaraReads, Buzzphonics); nội dung và mã
 prototype viết riêng cho bé học ở nhà, không thương mại.
+
+## Nguồn tham khảo đã đối chiếu
+
+- Trạm màu: bộ dữ liệu Level 1 của hoạt động Colors trong
+  GCompris (`src/activities/colors/colors.js`): vịt vàng, đen,
+  xanh lá, đỏ, trắng, xanh dương, câu lệnh "Find the ... duck".
+- Phonics: thứ tự âm Phase 2 s-a-t-p-i-n như Buzzphonics.
+- Truyện ngắn viết riêng theo âm đã học, chạm từng từ để nghe,
+  nút "Con đọc" nhận giọng nói và ghi âm nghe lại trên máy.
